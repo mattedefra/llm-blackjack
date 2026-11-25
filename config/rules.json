@@ -1,0 +1,17 @@
+{
+  "decks": 6,
+  "penetration": 0.75,
+  "dealerHitsSoft17": false,
+  "blackjackPayout": 1.5,
+  "dealerPeek": true,
+  "insurance": true,
+  "doubleAfterSplit": true,
+  "maxHands": 4,
+  "resplitAces": false,
+  "hitSplitAces": false,
+  "lateSurrender": true,
+  "minBet": 10,
+  "maxBet": 500,
+  "betIncrement": 5,
+  "buyIn": 1000
+}
