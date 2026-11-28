@@ -331,6 +331,24 @@ describe('table and information', () => {
   });
 });
 
+describe('event listeners', () => {
+  it('can read view() and pending() during every event, including mid-transition', () => {
+    const rng = createRng(21);
+    const rules = makeRules();
+    const shoe = Shoe.create({ decks: rules.decks, penetration: rules.penetration, rng });
+    const bots = { a: randomBot(rng), b: randomBot(rng), c: randomBot(rng) };
+    for (let i = 0; i < 300; i++) {
+      // eslint-disable-next-line prefer-const
+      let round: Round;
+      round = new Round(rules, shoe, ['a', 'b', 'c'].map((id) => ({ id, chips: 1_000_000 })), () => {
+        expect(() => round.view()).not.toThrow();
+      });
+      playRoundWithBots(round, bots);
+      shoe.reshuffleIfNeeded();
+    }
+  });
+});
+
 describe('fuzzing with random bots', () => {
   it('runs thousands of random rounds with consistent money', () => {
     const rng = createRng(7);

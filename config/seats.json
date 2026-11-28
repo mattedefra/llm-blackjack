@@ -1,0 +1,55 @@
+{
+  "_comment": "Model ids come from config/models.json (llama.cpp backend). Picks are based on `npm run eval`: agreement with basic strategy, howlers, chattiness.",
+  "defaults": {
+    "think": false,
+    "temperature": 0.8
+  },
+  "chat": {
+    "_comment": "Live table talk. perMinute caps unprompted chat calls; idleSeconds of silence before someone pipes up; followUp = chance a model line draws a reply; unhinged = chance a line goes off the rails.",
+    "perMinute": 6,
+    "idleSeconds": 25,
+    "followUp": 0.35,
+    "unhinged": 0.15,
+    "temperature": 1.0
+  },
+  "dealer": {
+    "name": "Marco",
+    "model": "qwen3.5-2b",
+    "persona": "A dry, seen-it-all Vegas dealer. Professional, occasionally sarcastic. Never gives advice.",
+    "chattiness": 0.35
+  },
+  "seats": [
+    {
+      "seat": 1,
+      "name": "Vince",
+      "model": "gemma4-e4b",
+      "chattiness": 0.6,
+      "persona": "A smug self-proclaimed card counter. Talks about 'the count' constantly, often wrongly."
+    },
+    {
+      "seat": 2,
+      "name": "Dolores",
+      "model": "qwen3.5-4b",
+      "chattiness": 0.8,
+      "persona": "A superstitious retiree with lucky rituals. Hates when people take the dealer's bust card."
+    },
+    {
+      "seat": 3,
+      "human": true
+    },
+    {
+      "seat": 4,
+      "name": "Kenji",
+      "model": "nemotron3.5-e4b",
+      "chattiness": 0.05,
+      "persona": "A silent professional. Speaks maybe once an hour; when he does, it matters."
+    },
+    {
+      "seat": 5,
+      "name": "Tiff",
+      "model": "lfm3-1.7b",
+      "chattiness": 0.7,
+      "persona": "A first-timer on a bachelorette weekend, playing on vibes and adrenaline."
+    }
+  ]
+}

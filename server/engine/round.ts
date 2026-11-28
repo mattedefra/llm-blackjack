@@ -11,7 +11,7 @@ import { handValue, isBlackjack, isPair } from './hand';
 import { type Action, type HandState, type Rules, legalActions, maxBetFor, validateBet } from './rules';
 import { type HandResult, dealerShouldHit, settleHand, settleInsurance } from './settle';
 
-export type Phase = 'betting' | 'insurance' | 'playing' | 'dealer' | 'complete';
+export type Phase = 'betting' | 'dealing' | 'insurance' | 'playing' | 'dealer' | 'complete';
 
 export interface SeatInput {
   id: string;
@@ -115,17 +115,17 @@ export class Round {
 
   /** What the round is waiting for, or null when it's complete. */
   pending(): PendingDecision | null {
+    // Event listeners can call this mid-transition (e.g. while the cards are being dealt
+    // after the last bet), when `turn` already points past the last seat.
+    const seat = this.seats[this.turn];
+    if (!seat) return null;
     switch (this.phase) {
-      case 'betting': {
-        const seat = this.seats[this.turn]!;
+      case 'betting':
         return { type: 'bet', seatId: seat.id, minBet: this.rules.minBet, maxBet: maxBetFor(seat.chips, this.rules) };
-      }
-      case 'insurance': {
-        const seat = this.seats[this.turn]!;
+      case 'insurance':
         return { type: 'insurance', seatId: seat.id, cost: seat.baseBet / 2 };
-      }
       case 'playing': {
-        const seat = this.seats[this.turn]!;
+        if (!seat.hands[this.handIdx]) return null;
         return { type: 'play', seatId: seat.id, handIndex: this.handIdx, legal: this.legalFor(seat, this.handIdx) };
       }
       default:
@@ -298,6 +298,7 @@ export class Round {
   }
 
   private deal(): void {
+    this.phase = 'dealing';
     // Standard order: one card to each player, dealer up; again, dealer hole.
     for (const seat of this.seats) this.dealTo(seat, 0);
     this.dealDealer(false);

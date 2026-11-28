@@ -37,6 +37,6 @@ export function isPair(cards: readonly Card[]): boolean {
 export function describeHand(cards: readonly Card[]): string {
   const { total, soft } = handValue(cards);
   if (isBlackjack(cards)) return 'blackjack';
-  if (total > 21) return `bust (${total})`;
+  if (total > 21) return `bust ${total}`;
   return `${soft ? 'soft' : 'hard'} ${total}`;
 }

@@ -1,0 +1,74 @@
+{
+  "_comment": "Local GGUF models: id -> Hugging Face file. `npm run models:download` fetches them into models/. Sizes are approximate.",
+  "server": {
+    "_comment": "llama.cpp router (npm run llm). `defaults` and per-model `args` are llama-server flags without the leading dashes.",
+    "host": "127.0.0.1",
+    "port": 8089,
+    "modelsMax": 6,
+    "memoryMarginMiB": 3072,
+    "defaults": {
+      "ctx-size": 8192,
+      "parallel": 2,
+      "reasoning": "off",
+      "flash-attn": "auto"
+    }
+  },
+  "models": [
+    {
+      "id": "lfm3-1.7b",
+      "lab": "Liquid AI",
+      "repo": "LiquidAI/LFM3-1.7B-GGUF",
+      "file": "LFM3-1.7B-Q4_K_M.gguf",
+      "gb": 1.1
+    },
+    {
+      "id": "qwen3.5-2b",
+      "lab": "Alibaba",
+      "repo": "unsloth/Qwen3.5-2B-GGUF",
+      "file": "Qwen3.5-2B-Q4_K_M.gguf",
+      "gb": 1.28
+    },
+    {
+      "id": "minicpm5-2b",
+      "lab": "OpenBMB",
+      "repo": "openbmb/MiniCPM5-2B-GGUF",
+      "file": "MiniCPM5-2B-Q4_K_M.gguf",
+      "gb": 1.56
+    },
+    {
+      "id": "granite4.2-3b",
+      "lab": "IBM",
+      "repo": "ibm-granite/granite-4.2-3b-GGUF",
+      "file": "granite-4.2-3b-Q4_K_M.gguf",
+      "gb": 2.24
+    },
+    {
+      "id": "qwen3.5-4b",
+      "lab": "Alibaba",
+      "repo": "unsloth/Qwen3.5-4B-GGUF",
+      "file": "Qwen3.5-4B-Q4_K_M.gguf",
+      "gb": 2.74
+    },
+    {
+      "id": "gemma4-e2b",
+      "lab": "Google",
+      "repo": "unsloth/gemma-4-E2B-it-GGUF",
+      "file": "gemma-4-E2B-it-Q4_K_M.gguf",
+      "gb": 3.11
+    },
+    {
+      "id": "gemma4-e4b",
+      "lab": "Google",
+      "repo": "unsloth/gemma-4-E4B-it-GGUF",
+      "file": "gemma-4-E4B-it-Q4_K_M.gguf",
+      "gb": 4.98
+    },
+    {
+      "id": "nemotron3.5-e4b",
+      "lab": "NVIDIA",
+      "repo": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-4GB",
+      "file": "Nemotron-3.5-Bolt-E4B-Q4_K_M.gguf",
+      "gb": 6.18
+    }
+  ]
+}

@@ -2,6 +2,7 @@
   "name": "llm-blackjack",
   "version": "0.1.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -9,13 +10,37 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
-    "sim": "tsx scripts/simulate.ts"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web/tsconfig.json",
+    "sim": "tsx scripts/simulate.ts",
+    "play": "tsx scripts/play.ts",
+    "smoke": "tsx scripts/smoke.ts",
+    "models:download": "tsx scripts/download-models.ts",
+    "llm": "tsx scripts/llm-server.ts",
+    "eval": "tsx scripts/eval-models.ts",
+    "dev": "concurrently -k -n server,web -c magenta,cyan \"tsx watch server/index.ts\" \"vite --config web/vite.config.ts\"",
+    "server": "tsx server/index.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "start": "npm run build && tsx server/index.ts",
+    "art": "blender -b --factory-startup -P art/characters.py -- --out web/public/art/characters"
   },
   "devDependencies": {
     "@types/node": "^26.6.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^10.0.7",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
+    "vite": "^8.4.0",
     "vitest": "^5.1.1"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.7",
+    "@fontsource/luckiest-guy": "^5.3.0",
+    "@fontsource/nunito": "^5.3.0",
+    "fastify": "^5.12.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
