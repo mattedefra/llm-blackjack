@@ -311,7 +311,7 @@ export async function checkBackend(provider: LLMProvider, seats: SeatsConfig, hi
   try {
     const available = await provider.listModels();
     const missing = configuredModels(seats).filter((m) => !available.includes(m) && !available.includes(`${m}:latest`));
-    if (missing.length) return { name: provider.name, ok: false, problem: `Missing models: ${missing.join(', ')}`, hint };
+    if (missing.length) return { name: provider.name, ok: false, problem: `Missing models: ${missing.join(', ')}`, hint: `${hint} Or set LLM_MODEL to a model the server has (see SETUP.md).`.trim() };
     return { name: provider.name, ok: true };
   } catch (err) {
     return { name: provider.name, ok: false, problem: `Can't reach the ${provider.name} server (${(err as Error).message})`, hint };

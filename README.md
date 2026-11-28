@@ -4,22 +4,19 @@ Casino blackjack at a table of small local LLMs. The full design is in [llm-blac
 
 ## Setup
 
-Needs Node ≥ 20 and, for real models, [llama.cpp](https://github.com/ggml-org/llama.cpp).
-
-```bash
-npm install
-brew install llama.cpp
-npm run models:download     # the GGUF files in config/models.json, into models/ (~23 GB for all 8)
-```
+Needs Node ≥ 20. You can use the bundled cast of small models (llama.cpp, ~23 GB download), **your own models** on Ollama, LM Studio or any OpenAI-compatible server (no download), or offline mock bots. See [SETUP.md](SETUP.md).
 
 ## Play in the browser
 
 ```bash
-npm run llm                 # terminal 1: llama.cpp router serving every downloaded model
+npm install
+npm run llm                 # terminal 1 (bundled models only): llama.cpp router
 npm run dev                 # terminal 2: game server + web app, open http://localhost:5173
 ```
 
-Bet with the chip buttons and hit **Deal** (Enter). On your turn: **H**it, **S**tand, **D**ouble, s**P**lit, su**R**render; **Y**/**N** for insurance. Type in Table Talk to chat; name someone ("Marco, is this shoe hot?") and they answer.
+With your own models instead: `LLM_BACKEND=ollama LLM_MODEL=llama3.2:3b npm run dev` ([details](SETUP.md#b-your-own-models)).
+
+Bet with the chip buttons and hit **Deal** (Enter). On your turn: **H**it, **S**tand, **D**ouble, s**P**lit, su**R**render; **Y**/**N** for insurance. Table Talk is live: say anything and someone answers (name a person — "Marco, is this shoe hot?" — to pick who). The models also talk to each other and pipe up when the table goes quiet, and their talk is unfiltered: now and then a line is pushed deliberately off the rails. The `chat` block in `config/seats.json` sets how much: calls per minute, quiet seconds before banter, follow-up and unhinged chances.
 
 Offline, with no models at all: `LLM_BACKEND=mock npm run dev`. `npm start` builds the web app and serves everything from http://127.0.0.1:3017.
 
@@ -40,18 +37,15 @@ The character portraits in `web/public/art/characters/` are rendered with Blende
 | `npm test` | Unit tests (engine, agents, providers) |
 | `npm run sim -- --hands 1000000` | Simulate mock bots; basic strategy should lose ~0.36% |
 | `npm run eval` | Score every model on 60 seeded play decisions: basic-strategy agreement, howlers, validity, latency |
+| `npx tsx scripts/chat-demo.mts` | Live chat with real models, no cards: a few lines from you, then the table on its own |
 | `npm run smoke` | One decision per configured model: is it up, valid, and fast? |
 
 ## Backends
 
-`llamacpp` is the default. Pick another with `--backend` or `LLM_BACKEND`:
-
-- `ollama`: a running Ollama server (model names like `qwen3.5:9b`).
-- `openai`: any OpenAI-compatible server, e.g. LM Studio or `mlx_lm.server`. Set `LLM_URL=http://127.0.0.1:1234/v1`.
-- `mock`: offline bots.
+`llamacpp` (default), `ollama`, `openai` (any OpenAI-compatible server) or `mock`, picked with `--backend` or `LLM_BACKEND`. `LLM_MODEL` seats your own models. All options are in [SETUP.md](SETUP.md).
 
 ## Config
 
 - `config/rules.json`: house rules.
-- `config/seats.json`: who sits where (model id, persona, chattiness) and the dealer.
+- `config/seats.json`: who sits where (model id, persona, chattiness) and the dealer. A gitignored `config/seats.local.json` takes its place when present.
 - `config/models.json`: local models (Hugging Face repo and file) and llama.cpp router settings. Model ids here are the names `seats.json` uses.

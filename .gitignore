@@ -5,3 +5,4 @@ data/
 .DS_Store
 models/
 web/dist/
+config/seats.local.json

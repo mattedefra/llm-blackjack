@@ -79,11 +79,11 @@ async function main() {
     }
     const missing = configuredModels(seatsConfig).filter((m) => !installed.includes(m) && !installed.includes(`${m}:latest`));
     if (missing.length) {
-      console.error(red(`The ${provider.name} server doesn't have these models from config/seats.json: ${missing.join(', ')}`));
+      console.error(red(`The ${provider.name} server doesn't have these models from the seats config: ${missing.join(', ')}`));
       console.error(
         backend === 'llamacpp'
           ? 'Add them to config/models.json, run `npm run models:download`, then restart `npm run llm`.'
-          : 'Install them on that server, or edit config/seats.json.',
+          : 'Install them on that server, or seat your own with LLM_MODEL=<name> (see SETUP.md).',
       );
       console.error(`Available: ${installed.join(', ') || '(none)'}`);
       process.exit(1);

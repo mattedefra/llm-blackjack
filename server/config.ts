@@ -1,6 +1,6 @@
 // Loading and validating config/seats.json.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -47,9 +47,35 @@ export interface SeatsConfig {
   seats: SeatConfig[];
 }
 
-export function loadSeatsConfig(path = join(CONFIG_DIR, 'seats.json')): SeatsConfig {
-  const raw = JSON.parse(readFileSync(path, 'utf8')) as SeatsConfig;
-  return validateSeatsConfig(raw);
+/**
+ * Which seats file to read: an explicit path, else SEATS_CONFIG, else config/seats.local.json
+ * (gitignored, for your own models), else config/seats.json.
+ */
+export function seatsConfigPath(path?: string): string {
+  if (path) return path;
+  if (process.env.SEATS_CONFIG) return process.env.SEATS_CONFIG;
+  const local = join(CONFIG_DIR, 'seats.local.json');
+  return existsSync(local) ? local : join(CONFIG_DIR, 'seats.json');
+}
+
+export function loadSeatsConfig(path?: string): SeatsConfig {
+  const raw = JSON.parse(readFileSync(seatsConfigPath(path), 'utf8')) as SeatsConfig;
+  return applyModelOverride(validateSeatsConfig(raw), process.env.LLM_MODEL);
+}
+
+/**
+ * LLM_MODEL="name" seats that one model everywhere; "a,b,c" gives the dealer the first
+ * and deals the list round-robin to the model seats. Personas and names are kept.
+ */
+export function applyModelOverride(cfg: SeatsConfig, override: string | undefined): SeatsConfig {
+  const models = (override ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+  if (!models.length) return cfg;
+  let i = 0;
+  return {
+    ...cfg,
+    dealer: { ...cfg.dealer, model: models[0]! },
+    seats: cfg.seats.map((s) => (s.human ? s : { ...s, model: models[i++ % models.length]! })),
+  };
 }
 
 export function validateSeatsConfig(cfg: SeatsConfig): SeatsConfig {
