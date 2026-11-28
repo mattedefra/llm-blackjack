@@ -26,8 +26,11 @@ export function Controls({ state, send }: { state: GameState; send: (m: ClientMe
   // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT') return;
       const k = e.key.toUpperCase();
+      // A focused button (e.g. Rules) already acts on Enter; don't also deal.
+      if (k === 'ENTER' && tag === 'BUTTON') return;
       if (p?.type === 'play') {
         const a = ACTIONS.find((x) => x.key === k);
         if (a && p.legal.includes(a.action)) send({ type: 'action', action: a.action });

@@ -179,7 +179,7 @@ export default function App() {
           </div>
         )}
 
-        <Chat chat={state.chat} typing={state.typing ?? []} send={send} canTalk={state.status === 'betting' || state.status === 'playing'} names={seats.map((s) => s.name)} />
+        <Chat chat={state.chat} typing={state.typing ?? []} send={send} canTalk={state.status === 'betting' || state.status === 'playing'} names={seats.map((s) => s.name)} rules={state.rules} />
 
         {state.status === 'lobby' && <Lobby state={state} tests={tests} send={send} />}
         {state.status === 'ended' && <EndScreen state={state} onAgain={() => send({ type: 'newGame' })} />}

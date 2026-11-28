@@ -1205,15 +1205,180 @@ kbd {
   box-shadow: 0 10px 0 rgba(0, 0, 0, 0.35);
 }
 
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 8px 18px;
+  background: linear-gradient(180deg, #4a1c57, #33123d);
+  border-bottom: 4px solid var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1);
+}
+
 .chat-title {
   font-family: var(--display);
   font-size: 28px;
   color: var(--gold);
-  padding: 14px 18px 8px;
-  background: linear-gradient(180deg, #4a1c57, #33123d);
-  border-bottom: 4px solid var(--ink);
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1);
+  padding-top: 4px;
   text-shadow: 0 3px 0 var(--ink), 0 0 18px rgba(255, 212, 71, 0.4);
+}
+
+.chat-rules-btn {
+  font-family: var(--display);
+  font-size: 16px;
+  letter-spacing: 0.5px;
+  min-width: 40px;
+  height: 36px;
+  padding: 4px 12px 0;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #b5e4ff, #4fb3ff);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s, filter 0.15s;
+}
+
+.chat-rules-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.chat-rules-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.chat-rules-btn.close {
+  width: 40px;
+  padding: 2px 0 0;
+  font-family: var(--body);
+  font-weight: 900;
+  font-size: 18px;
+  background: linear-gradient(180deg, #ff9fae, #ff4d68);
+}
+
+/* Rules card laid over the chat body (header stays put). */
+.rules {
+  position: absolute;
+  top: 58px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  overflow-y: auto;
+  padding: 12px 18px 18px;
+  background: linear-gradient(180deg, #2b1033, #1a0820);
+  font-size: 15px;
+  line-height: 1.4;
+  color: #e8dcf2;
+  user-select: text;
+  animation: fade-in 0.2s ease-out both;
+}
+
+.rules section {
+  padding: 10px 0;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.07);
+}
+
+.rules h3 {
+  margin: 0 0 6px;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 19px;
+  letter-spacing: 0.5px;
+  color: var(--gold);
+}
+
+.rules p,
+.rules ul,
+.rules ol,
+.rules dl {
+  margin: 0;
+}
+
+.rules ol,
+.rules-pay {
+  padding-left: 20px;
+}
+
+.rules li + li {
+  margin-top: 4px;
+}
+
+.rules b {
+  color: var(--cream);
+}
+
+.rules-values {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.rules-values li {
+  flex: 1;
+  margin: 0 !important;
+  text-align: center;
+  font-size: 13px;
+  background: var(--cream);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  padding: 4px 2px 5px;
+}
+
+.rules-values .rv {
+  display: block;
+  font-family: var(--display);
+  font-size: 20px;
+  line-height: 1.1;
+}
+
+.rules-note {
+  margin-top: 6px !important;
+  font-size: 13px;
+  color: #b9a8c9;
+}
+
+.rules-moves {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  align-items: baseline;
+}
+
+.rules-moves dt {
+  font-family: var(--display);
+  font-size: 14px;
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 2px 8px 0;
+  text-align: center;
+}
+
+.rules-moves dd {
+  margin: 0;
+}
+
+.mv-hit { background: #5ee88f; }
+.mv-stand { background: #ff7a8e; }
+.mv-double { background: var(--gold); }
+.mv-split { background: #7cc8ff; }
+.mv-surrender { background: #cbbada; }
+
+.rules-keys {
+  padding-top: 12px;
+  font-size: 13px;
+  color: #b9a8c9;
+}
+
+.rules-keys kbd {
+  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .chat-list {
