@@ -1,9 +1,9 @@
 // Runs the live table chat against real models with no cards dealt: you say a few
 // lines, then the table is left alone so banter and unhinged lines show up.
-//   npx tsx scripts/chat-demo.ts [--seconds 90] [--unhinged 0.3]
+//   npx tsx scripts/chat-demo.mts [--seconds 90] [--unhinged 0.3]
 import { parseArgs } from 'node:util';
 import { DEFAULT_RULES } from '../server/engine/rules';
-import { createProvider } from '../server/agents/providers';
+import { type Backend, createProvider } from '../server/agents/providers';
 import { loadSeatsConfig } from '../server/config';
 import { Table } from '../server/table';
 
@@ -15,7 +15,7 @@ const t0 = Date.now();
 const table = new Table({
   rules: DEFAULT_RULES,
   seats,
-  provider: createProvider(values.backend ?? process.env.LLM_BACKEND ?? 'llamacpp'),
+  provider: createProvider(values.backend as Backend | undefined),
   human,
   chat,
   onEvent: (e) => {
