@@ -1,9 +1,24 @@
+import type React from 'react';
 import type { HandView, SeatView } from '../../../server/protocol';
 import { type Bubble, type Pop, fmt } from '../useGame';
 import { Card } from './Card';
 import { ChipStack } from './Chips';
 
 export type Expression = 'neutral' | 'happy' | 'sad' | 'thinking' | 'shock';
+
+/** Each character's signature colour, used for nameplate and lobby accents. */
+const ACCENTS: Record<string, string> = {
+  vince: '#ff6fae',
+  dolores: '#3cc8c8',
+  kenji: '#3ddc84',
+  tiff: '#ffd447',
+  marco: '#ff4d5e',
+};
+
+export function accentStyle(character: string | null): React.CSSProperties | undefined {
+  const c = character ? ACCENTS[character] : undefined;
+  return c ? ({ '--accent': c, '--accent-text': c } as React.CSSProperties) : undefined;
+}
 
 export function seatExpression(s: SeatView): Expression {
   if (s.thinking) return 'thinking';
@@ -112,7 +127,7 @@ export function Seat({
       </div>
 
       {/* Around the rail: the character */}
-      <div className={`seat seat-${side} ${empty ? 'seat-empty' : ''} ${seat.isHuman ? 'seat-human' : ''}`} style={{ left: portrait.x, top: portrait.y }}>
+      <div className={`seat seat-${side} ${empty ? 'seat-empty' : ''} ${seat.isHuman ? 'seat-human' : ''}`} style={{ left: portrait.x, top: portrait.y, ...accentStyle(seat.isHuman ? null : seat.character) }}>
         {seat.isHuman ? (
           <div className="you-badge">
             <div className="you-star">★</div>

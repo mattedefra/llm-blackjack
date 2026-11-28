@@ -37,6 +37,24 @@
         "vite --config web/vite.config.ts --bypass-lock"
       ],
       "port": 5183
+    },
+    {
+      "name": "game-alt-mock",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "LLM_BACKEND=mock",
+        "MOCK_LATENCY_MS=600",
+        "GAME_PORT=3027",
+        "WEB_PORT=5183",
+        "npx",
+        "concurrently",
+        "-k",
+        "-n",
+        "server,web",
+        "tsx watch server/index.ts",
+        "vite --config web/vite.config.ts --bypass-lock"
+      ],
+      "port": 5183
     }
   ]
 }

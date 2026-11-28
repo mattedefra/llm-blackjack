@@ -29,7 +29,7 @@ export function Chat({
     <aside className="chat">
       <div className="chat-title">Table Talk</div>
       <div className="chat-list" ref={list}>
-        {chat.length === 0 && <div className="chat-empty">The table is quiet… for now.</div>}
+        {chat.length === 0 && <div className="chat-empty">The table is quiet… for now. Say a player’s name to get a reply.</div>}
         {chat.map((c) => (
           <div key={c.id} className={`chat-line chat-${c.kind}`}>
             {c.kind === 'system' ? (
@@ -67,7 +67,7 @@ export function Chat({
           setText('');
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={canTalk ? 'Say something… (name someone to get a reply)' : 'Take a seat to chat'} disabled={!canTalk} />
+        <input title="Name someone to get a reply" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder={canTalk ? 'Talk to the table…' : 'Take a seat to chat'} disabled={!canTalk} />
         <button type="submit" disabled={!canTalk || !text.trim()}>
           Say
         </button>

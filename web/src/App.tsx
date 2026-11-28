@@ -3,7 +3,7 @@ import type { ClientMessage, GameState, SeatView } from '../../server/protocol';
 import { Card } from './components/Card';
 import { Chat } from './components/Chat';
 import { Controls } from './components/Controls';
-import { type Expression, Portrait, type Pos, Seat } from './components/Seat';
+import { type Expression, Portrait, type Pos, Seat, accentStyle } from './components/Seat';
 import { type ModelTest, fmt, useGame } from './useGame';
 
 const STAGE_W = 1920;
@@ -72,9 +72,10 @@ export default function App() {
     <div className="viewport">
       <div className="stage" style={{ width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})` }}>
         <div className="wallpaper" />
+        <div className="dealer-glow" style={{ left: CX, top: -40 }} />
 
         {/* Dealer stands behind the table: the felt covers the bottom of the portrait. */}
-        <div className="dealer" style={{ left: CX, top: -22 }}>
+        <div className="dealer" style={{ left: CX, top: -16 }}>
           <Portrait character={state.dealer.character} expression={dealerExpression(state)} size={210} name={state.dealer.name} />
           {bubbles.dealer && (
             <div key={bubbles.dealer.id} className="bubble bubble-dealer">
@@ -82,17 +83,17 @@ export default function App() {
             </div>
           )}
         </div>
-        <div className="dealer-plate" style={{ left: CX + 128, top: 30 }}>
+        <div className="dealer-plate" style={{ left: CX + 128, top: 30, ...accentStyle(state.dealer.character) }}>
           <div className="np-name">{state.dealer.name}</div>
           <div className="np-model">dealer · {state.dealer.model}</div>
         </div>
 
         <div className="rail" style={{ left: CX - 735, top: FELT_TOP - 18 }} />
         <div className="felt" style={{ left: CX - 700, top: FELT_TOP }}>
-          <svg className="felt-text" viewBox="0 0 1400 640" width="1400" height="640">
+          <svg className={`felt-text ${inRound.length > 0 ? 'dim' : ''}`} viewBox="0 0 1400 640" width="1400" height="640">
             <defs>
-              <path id="arc1" d="M 300 250 A 430 260 0 0 0 1100 250" />
-              <path id="arc2" d="M 380 300 A 360 220 0 0 0 1020 300" />
+              <path id="arc1" d="M 300 108 Q 700 300 1100 108" />
+              <path id="arc2" d="M 380 152 Q 700 320 1020 152" />
             </defs>
             <text className="felt-big">
               <textPath href="#arc1" startOffset="50%" textAnchor="middle">
@@ -117,7 +118,7 @@ export default function App() {
           </div>
           <div className="shoe-label">{decksLeft} decks</div>
         </div>
-        <div className="discard" style={{ left: CX - 315, top: FELT_TOP + 18 }}>
+        <div className="discard" style={{ left: CX - 225, top: FELT_TOP + 18 }}>
           <div className="discard-stack" style={{ height: 6 + depth * 60 }} />
           <div className="shoe-label">discards</div>
         </div>
@@ -205,16 +206,16 @@ function Lobby({ state, tests, send }: { state: GameState; tests: Record<number,
       </div>
       <div className="tagline">Tiny AIs. Real casino rules. Questionable decisions.</div>
       <div className="cast">
-        <div className="cast-card dealer-card-lobby">
-          <Portrait character={state.dealer.character} expression="neutral" size={150} name={state.dealer.name} />
+        <div className="cast-card dealer-card-lobby" style={accentStyle(state.dealer.character)}>
+          <Portrait character={state.dealer.character} expression="neutral" size={176} name={state.dealer.name} />
           <div className="cast-name">{state.dealer.name}</div>
           <div className="cast-role">the dealer</div>
           {card(0, state.dealer.model)}
           <div className="cast-persona">{firstSentence(state.dealer.persona)}</div>
         </div>
         {cast.map((s) => (
-          <div key={s.id} className="cast-card">
-            <Portrait character={s.character} expression="happy" size={150} name={s.name} />
+          <div key={s.id} className="cast-card" style={accentStyle(s.character)}>
+            <Portrait character={s.character} expression="happy" size={176} name={s.name} />
             <div className="cast-name">{s.name}</div>
             <div className="cast-role">seat {s.seatNo}</div>
             {card(s.seatNo, s.model)}
@@ -340,7 +341,28 @@ function EndScreen({ state, onAgain }: { state: GameState; onAgain: () => void }
         {broke ? "You're out of chips. The house thanks you for your generous donation." : `You walk away with $${fmt(chips)}.`}
       </div>
       <div className={`end-net ${net >= 0 ? 'up' : 'down'}`}>{net >= 0 ? `+$${fmt(net)}` : `-$${fmt(-net)}`}</div>
-      <div className="end-stats">{state.handNumber} hands played</div>
+      <div className="end-stats">
+        {state.handNumber} hand{state.handNumber === 1 ? '' : 's'} played
+      </div>
+      <div className="end-cast">
+        <div className="end-face" style={accentStyle(state.dealer.character)}>
+          <Portrait character={state.dealer.character} expression={net < 0 ? 'happy' : net > 0 ? 'sad' : 'neutral'} size={110} name={state.dealer.name} />
+          <div className="end-face-name">{state.dealer.name}</div>
+        </div>
+        {state.seats
+          .filter((s) => !s.isHuman)
+          .sort((a, b) => a.seatNo - b.seatNo)
+          .map((s) => {
+            const up = s.chips - state.rules.buyIn;
+            return (
+              <div key={s.id} className="end-face" style={accentStyle(s.character)}>
+                <Portrait character={s.character} expression={up > 0 ? 'happy' : up < 0 ? 'sad' : 'neutral'} size={110} name={s.name} />
+                <div className="end-face-name">{s.name}</div>
+                <div className={`end-face-chips ${up >= 0 ? 'up' : 'down'}`}>${fmt(s.chips)}</div>
+              </div>
+            );
+          })}
+      </div>
       <button className="btn btn-start" onClick={onAgain}>
         PLAY AGAIN
       </button>
