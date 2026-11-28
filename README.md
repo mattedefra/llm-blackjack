@@ -4,7 +4,7 @@ Casino blackjack at a table of small local LLMs. The full design is in [llm-blac
 
 ## Setup
 
-Needs Node ≥ 20. You can use the bundled cast of small models (llama.cpp, ~23 GB download), **your own models** on Ollama, LM Studio or any OpenAI-compatible server (no download), or offline mock bots. See [SETUP.md](SETUP.md).
+Needs Node ≥ 20. If you already run Ollama, LM Studio or another local model server, there's nothing to configure: the game finds it and seats its models. Otherwise use the bundled cast of small models (llama.cpp, ~23 GB download), or play against offline bots. See [SETUP.md](SETUP.md).
 
 ## Play in the browser
 
@@ -14,7 +14,7 @@ npm run llm                 # terminal 1 (bundled models only): llama.cpp router
 npm run dev                 # terminal 2: game server + web app, open http://localhost:5173
 ```
 
-With your own models instead: `LLM_BACKEND=ollama LLM_MODEL=llama3.2:3b npm run dev` ([details](SETUP.md#b-your-own-models)).
+With your own server running (Ollama, LM Studio, …) skip terminal 1: `npm run dev` finds it. Pick, test and save models per character in the lobby ([details](SETUP.md#the-lobby)).
 
 Bet with the chip buttons and hit **Deal** (Enter). On your turn: **H**it, **S**tand, **D**ouble, s**P**lit, su**R**render; **Y**/**N** for insurance. Table Talk is live: say anything and someone answers (name a person — "Marco, is this shoe hot?" — to pick who). The models also talk to each other and pipe up when the table goes quiet, and their talk is unfiltered: now and then a line is pushed deliberately off the rails. The `chat` block in `config/seats.json` sets how much: calls per minute, quiet seconds before banter, follow-up and unhinged chances.
 
@@ -42,10 +42,10 @@ The character portraits in `web/public/art/characters/` are rendered with Blende
 
 ## Backends
 
-`llamacpp` (default), `ollama`, `openai` (any OpenAI-compatible server) or `mock`, picked with `--backend` or `LLM_BACKEND`. `LLM_MODEL` seats your own models. All options are in [SETUP.md](SETUP.md).
+Detected automatically. To pin one: `llamacpp`, `ollama`, `openai` (any OpenAI-compatible server) or `mock`, with `--backend` or `LLM_BACKEND`. All options are in [SETUP.md](SETUP.md).
 
 ## Config
 
 - `config/rules.json`: house rules.
-- `config/seats.json`: who sits where (model id, persona, chattiness) and the dealer. A gitignored `config/seats.local.json` takes its place when present.
+- `config/seats.json`: who sits where (model id, persona, chattiness, play `style`) and the dealer. A `style` holds concrete `bet` and `play` rules the model is told to stick to, plus the `mock` bot that stands in for the seat offline. A gitignored `config/seats.local.json` takes its place when present.
 - `config/models.json`: local models (Hugging Face repo and file) and llama.cpp router settings. Model ids here are the names `seats.json` uses.

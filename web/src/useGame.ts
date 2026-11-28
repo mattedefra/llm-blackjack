@@ -2,7 +2,7 @@
 // transient events (bubbles, action pops, results) and sends player messages.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ClientMessage, GameEvent, GameState, ServerMessage } from '../../server/protocol';
+import type { ClientMessage, GameEvent, GameState, ModelTestView, ServerMessage } from '../../server/protocol';
 
 export interface Bubble {
   id: number;
@@ -24,6 +24,8 @@ export interface Toast {
   until: number;
 }
 
+export type ModelTest = ModelTestView | { seatNo: number; model: string; pending: true };
+
 let nextId = 1;
 
 const ACTION_LABEL: Record<string, string> = {
@@ -40,6 +42,8 @@ export function useGame() {
   const [bubbles, setBubbles] = useState<Record<string, Bubble>>({});
   const [pops, setPops] = useState<Pop[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
+  /** Latest lobby model test by seat number. */
+  const [tests, setTests] = useState<Record<number, ModelTest>>({});
   const ws = useRef<WebSocket | null>(null);
 
   const onEvent = useCallback((e: GameEvent) => {
@@ -73,6 +77,14 @@ export function useGame() {
             until: now + 2600,
           })),
         ]);
+        break;
+      case 'modelTest': {
+        const r = e.result;
+        setTests((t) => ({ ...t, [r.seatNo]: r }));
+        break;
+      }
+      case 'saved':
+        setToasts((t) => [...t, { id: nextId++, text: `Saved your table to ${e.path}`, until: now + 4000 }]);
         break;
       case 'shuffle':
         setToasts((t) => [...t, { id: nextId++, text: '🃏 Fresh shoe! The dealer shuffles.', until: now + 3500 }]);
@@ -128,7 +140,7 @@ export function useGame() {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(msg));
   }, []);
 
-  return { state, connected, bubbles, pops, toasts, send };
+  return { state, connected, bubbles, pops, toasts, tests, send };
 }
 
 export function fmt(n: number): string {

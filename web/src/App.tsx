@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { GameState, SeatView } from '../../server/protocol';
+import type { ClientMessage, GameState, SeatView } from '../../server/protocol';
 import { Card } from './components/Card';
 import { Chat } from './components/Chat';
 import { Controls } from './components/Controls';
 import { type Expression, Portrait, type Pos, Seat } from './components/Seat';
-import { fmt, useGame } from './useGame';
+import { type ModelTest, fmt, useGame } from './useGame';
 
 const STAGE_W = 1920;
 const STAGE_H = 1040;
@@ -49,7 +49,7 @@ function dealerExpression(state: GameState): Expression {
 }
 
 export default function App() {
-  const { state, connected, bubbles, pops, toasts, send } = useGame();
+  const { state, connected, bubbles, pops, toasts, tests, send } = useGame();
   const scale = useStageScale();
 
   if (!state) {
@@ -178,9 +178,9 @@ export default function App() {
           </div>
         )}
 
-        <Chat chat={state.chat} send={send} canTalk={state.status === 'betting' || state.status === 'playing'} names={seats.map((s) => s.name)} />
+        <Chat chat={state.chat} typing={state.typing ?? []} send={send} canTalk={state.status === 'betting' || state.status === 'playing'} names={seats.map((s) => s.name)} />
 
-        {state.status === 'lobby' && <Lobby state={state} onStart={() => send({ type: 'start' })} onRetry={() => send({ type: 'newGame' })} />}
+        {state.status === 'lobby' && <Lobby state={state} tests={tests} send={send} />}
         {state.status === 'ended' && <EndScreen state={state} onAgain={() => send({ type: 'newGame' })} />}
       </div>
     </div>
@@ -193,8 +193,11 @@ function firstSentence(text: string | null): string {
   return (m ? m[0] : text).trim();
 }
 
-function Lobby({ state, onStart, onRetry }: { state: GameState; onStart: () => void; onRetry: () => void }) {
+function Lobby({ state, tests, send }: { state: GameState; tests: Record<number, ModelTest>; send: (m: ClientMessage) => void }) {
   const cast = state.seats.filter((s) => !s.isHuman).sort((a, b) => a.seatNo - b.seatNo);
+  const card = (seatNo: number, model: string | null) => (
+    <ModelPicker seatNo={seatNo} model={model ?? ''} state={state} test={tests[seatNo]} send={send} />
+  );
   return (
     <div className="overlay lobby">
       <div className="logo">
@@ -206,7 +209,7 @@ function Lobby({ state, onStart, onRetry }: { state: GameState; onStart: () => v
           <Portrait character={state.dealer.character} expression="neutral" size={150} name={state.dealer.name} />
           <div className="cast-name">{state.dealer.name}</div>
           <div className="cast-role">the dealer</div>
-          <div className="cast-model">{state.dealer.model}</div>
+          {card(0, state.dealer.model)}
           <div className="cast-persona">{firstSentence(state.dealer.persona)}</div>
         </div>
         {cast.map((s) => (
@@ -214,25 +217,113 @@ function Lobby({ state, onStart, onRetry }: { state: GameState; onStart: () => v
             <Portrait character={s.character} expression="happy" size={150} name={s.name} />
             <div className="cast-name">{s.name}</div>
             <div className="cast-role">seat {s.seatNo}</div>
-            <div className="cast-model">{s.model}</div>
+            {card(s.seatNo, s.model)}
             <div className="cast-persona">{firstSentence(s.persona)}</div>
           </div>
         ))}
       </div>
-      {state.backend.ok ? (
-        <div className="backend ok">✓ Model server ready ({state.backend.name})</div>
-      ) : (
-        <div className="backend bad">
-          <div>✗ {state.backend.problem}</div>
-          {state.backend.hint && <div className="backend-hint">{state.backend.hint}</div>}
-          <button className="btn btn-ghost" onClick={onRetry}>
-            Check again
-          </button>
-        </div>
-      )}
-      <button className="btn btn-start" onClick={onStart} disabled={!state.backend.ok}>
+      <ServerStatus state={state} send={send} />
+      <button className="btn btn-start" onClick={() => send({ type: 'start' })} disabled={!state.backend.ok}>
         TAKE A SEAT · ${fmt(state.rules.buyIn)} BUY-IN
       </button>
+    </div>
+  );
+}
+
+/** The seat's model: a dropdown of the server's models, an "auto" badge and a test button. */
+function ModelPicker({ seatNo, model, state, test, send }: { seatNo: number; model: string; state: GameState; test?: ModelTest; send: (m: ClientMessage) => void }) {
+  const setup = state.setup;
+  const choices = setup && !setup.envModel ? setup.models : [];
+  const auto = setup?.picked.includes(seatNo);
+  const current = test && test.model === model ? test : undefined;
+  const real = state.backend.name !== 'mock' && state.backend.name !== 'mock bots';
+  return (
+    <div className="picker">
+      {choices.length > 0 ? (
+        <select className="cast-model picker-select" value={model} title={model} onChange={(e) => send({ type: 'setModel', seatNo, model: e.target.value })}>
+          {!choices.includes(model) && <option value={model}>{model}</option>}
+          {choices.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <div className="cast-model" title={model}>
+          {model}
+        </div>
+      )}
+      <div className="picker-row">
+        {auto && (
+          <span className="picker-auto" title="The configured model isn't on this server, so one was picked for you">
+            auto-picked
+          </span>
+        )}
+        {real && state.backend.ok && (
+          <button className="picker-test" disabled={current !== undefined && 'pending' in current} onClick={() => send({ type: 'testModel', seatNo })}>
+            {current && 'pending' in current ? 'testing…' : 'test'}
+          </button>
+        )}
+      </div>
+      {current && !('pending' in current) && <div className={`picker-result ${current.ok ? (current.slow ? 'slow' : 'ok') : 'bad'}`}>{current.ok ? (current.slow ? '⚠ ' : '✓ ') : '✗ '}{current.detail}</div>}
+    </div>
+  );
+}
+
+/** Which server is in use, other servers found, rescan and save. */
+function ServerStatus({ state, send }: { state: GameState; send: (m: ClientMessage) => void }) {
+  const setup = state.setup;
+  const b = state.backend;
+  const others = setup?.servers.filter((s) => s.models > 0) ?? [];
+  const rescan = (
+    <button className="btn btn-ghost" onClick={() => send({ type: 'rescan' })}>
+      {setup?.auto ? 'Rescan' : 'Check again'}
+    </button>
+  );
+  if (setup?.fallback) {
+    return (
+      <div className="backend warn">
+        <div>No local model server found, so bots are playing.</div>
+        <div className="backend-hint">Start Ollama, LM Studio or `npm run llm` (any OpenAI-compatible server works), then rescan.</div>
+        {rescan}
+      </div>
+    );
+  }
+  if (!b.ok) {
+    return (
+      <div className="backend bad">
+        <div>✗ {b.problem}</div>
+        {b.hint && <div className="backend-hint">{b.hint}</div>}
+        {rescan}
+      </div>
+    );
+  }
+  const where = setup?.url ? ` at ${setup.url.replace(/^https?:\/\//, '')}` : '';
+  return (
+    <div className="backend ok">
+      <div>
+        ✓ {setup?.auto ? 'Found' : 'Using'} {b.name}
+        {where}
+        {setup && setup.models.length > 0 && ` · ${setup.models.length} chat model${setup.models.length === 1 ? '' : 's'}`}
+      </div>
+      {setup?.envModel && <div className="backend-hint">LLM_MODEL={setup.envModel} is set, so it plays every seat.</div>}
+      <div className="backend-actions">
+        {others.length > 1 && (
+          <select className="server-select" value={setup?.url ?? ''} onChange={(e) => send({ type: 'useServer', url: e.target.value })}>
+            {others.map((s) => (
+              <option key={s.url} value={s.url}>
+                {s.label} ({s.models})
+              </option>
+            ))}
+          </select>
+        )}
+        {setup && !setup.envModel && setup.models.length > 0 && (
+          <button className="btn btn-ghost" onClick={() => send({ type: 'saveSeats' })} title="Write these models to config/seats.local.json">
+            {setup.saved ? 'Save table again' : 'Save this table'}
+          </button>
+        )}
+        {rescan}
+      </div>
     </div>
   );
 }

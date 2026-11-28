@@ -1,9 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatEntry, ClientMessage } from '../../../server/protocol';
+import { typingText } from '../typing';
 
 const NAME_COLORS = ['#ff7eb6', '#7ee0ff', '#ffd166', '#9bffb0', '#c7a6ff', '#ffab6e'];
 
-export function Chat({ chat, send, canTalk, names }: { chat: ChatEntry[]; send: (m: ClientMessage) => void; canTalk: boolean; names: string[] }) {
+export function Chat({
+  chat,
+  typing,
+  send,
+  canTalk,
+  names,
+}: {
+  chat: ChatEntry[];
+  typing: string[];
+  send: (m: ClientMessage) => void;
+  canTalk: boolean;
+  names: string[];
+}) {
   const [text, setText] = useState('');
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -32,6 +45,18 @@ export function Chat({ chat, send, canTalk, names }: { chat: ChatEntry[]; send: 
             )}
           </div>
         ))}
+      </div>
+      <div className="chat-typing" aria-live="polite">
+        {typing.length > 0 && (
+          <>
+            {typingText(typing)}
+            <span className="typing-dots">
+              <span />
+              <span />
+              <span />
+            </span>
+          </>
+        )}
       </div>
       <form
         className="chat-input"

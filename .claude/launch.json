@@ -4,8 +4,39 @@
     {
       "name": "game",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "game-mock-slow",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "LLM_BACKEND=mock",
+        "MOCK_LATENCY_MS=2500",
+        "npm",
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "game-alt-ports",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "GAME_PORT=3027",
+        "WEB_PORT=5183",
+        "npx",
+        "concurrently",
+        "-k",
+        "-n",
+        "server,web",
+        "tsx watch server/index.ts",
+        "vite --config web/vite.config.ts --bypass-lock"
+      ],
+      "port": 5183
     }
   ]
 }

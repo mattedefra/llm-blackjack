@@ -1,7 +1,8 @@
 // Smoke test: send one play decision to each configured model and report
 // response time and validity.
 //
-//   npm run smoke                           models from config/seats.json (llama.cpp: npm run llm first)
+//   npm run smoke                           the table's models on whatever local server is running
+//                                           (seats whose model it lacks get one it has, as in the browser)
 //   npm run smoke -- qwen3.5-4b lfm3-1.7b   specific models
 //   npm run smoke -- --backend ollama       another backend
 
@@ -9,27 +10,29 @@ import { parseArgs } from 'node:util';
 import { parseCard, parseCards } from '../server/engine/cards';
 import { DEFAULT_RULES } from '../server/engine/rules';
 import { Agent } from '../server/agents/agent';
-import { BACKENDS, type Backend, backendHint, createProvider, defaultBackend } from '../server/agents/providers';
+import { BACKENDS, type Backend, backendHint, createProvider, resolveProvider } from '../server/agents/providers';
 import type { TableSnapshot } from '../server/agents/prompts';
 import { configuredModels, loadSeatsConfig } from '../server/config';
+import { fillMissingModels } from '../server/seating';
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
     timeout: { type: 'string', default: '60000' },
     think: { type: 'boolean' },
-    backend: { type: 'string', default: defaultBackend() },
+    backend: { type: 'string' },
   },
 });
 
-const backend = values.backend as Backend;
+const picked = values.backend
+  ? { provider: createProvider(values.backend as Backend), backend: values.backend as Backend }
+  : await resolveProvider();
+const { provider, backend } = picked;
 if (!BACKENDS.includes(backend) || backend === 'mock') {
-  console.error(`Pick a real backend: ${BACKENDS.filter((b) => b !== 'mock').join(', ')}`);
+  console.error(values.backend ? `Pick a real backend: ${BACKENDS.filter((b) => b !== 'mock').join(', ')}` : `No local model server found. ${backendHint('mock')}`);
   process.exit(1);
 }
-const provider = createProvider(backend);
-const cfg = loadSeatsConfig();
-const models = positionals.length ? positionals : configuredModels(cfg);
+let cfg = loadSeatsConfig();
 
 let installed: string[] = [];
 try {
@@ -38,6 +41,8 @@ try {
   console.error(`Can't reach the ${provider.name} server: ${(err as Error).message}\n${backendHint(backend)}`);
   process.exit(1);
 }
+if (!process.env.LLM_MODEL) cfg = fillMissingModels(cfg, installed).cfg;
+const models = positionals.length ? positionals : configuredModels(cfg);
 
 const hand = parseCards('10H 6C');
 const up = parseCard('KS');

@@ -3,7 +3,7 @@
 // (the terminal now, the WebSocket/browser in Milestone 3).
 
 import { Shoe, cardToString, createRng, type Card, type Rng } from './engine/cards';
-import { describeHand } from './engine/hand';
+import { describeHand, handValue } from './engine/hand';
 import { IllegalMoveError, Round, type RoundEvent, type SeatResult } from './engine/round';
 import { type Action, type Rules, maxBetFor } from './engine/rules';
 import { Agent, type DebugSink, type Decision, type DecisionKind } from './agents/agent';
@@ -55,6 +55,8 @@ export type TableEvent =
       problem?: string;
     }
   | { type: 'chat'; line: ChatLine; seatId?: string }
+  /** Who is composing a line right now (chat or round reaction), in the order they started. */
+  | { type: 'typing'; names: string[] }
   | { type: 'roundEnd'; handNumber: number; dealerCards: Card[]; summaries: RoundSummary[] }
   | { type: 'seatLeft'; seatId: string; name: string; chips: number }
   | { type: 'shuffle' };
@@ -68,6 +70,11 @@ export interface TableOptions {
   timeoutMs?: number;
   /** Minimum time between actions, so the game is readable. 0 = as fast as possible. */
   minActionDelayMs?: number;
+  /**
+   * Pause before each step of the dealer's turn (hole card, each draw, the result) so
+   * people can follow it. 0 = the whole turn lands at once.
+   */
+  dealerStepMs?: number;
   /** Required for the human seat to play; without it the human seat stays empty. */
   human?: HumanController;
   debug?: DebugSink;
@@ -129,6 +136,14 @@ export class Table {
   private chatCalls: number[] = [];
   private lastLineAt = Date.now();
   private idleTimer: ReturnType<typeof setInterval> | null = null;
+  /** Talk calls in flight per speaker. */
+  private readonly typingCalls = new Map<string, number>();
+  /** Engine events from the dealer's turn, held back so it can be shown step by step. */
+  private held: RoundEvent[] | null = null;
+  /** How much of the dealer's turn is on show while it plays out (null = all of it). */
+  private dealerShow: { cards: number; hole: boolean; settled: boolean } | null = null;
+  /** Set by stop(): no more decisions, reactions or chat. */
+  private stopped = false;
 
   constructor(private readonly opts: TableOptions) {
     this.rules = opts.rules;
@@ -175,14 +190,17 @@ export class Table {
     if (playing.length === 0) return null;
 
     this.handNumber++;
+    this.held = null;
+    this.dealerShow = null;
     const round = new Round(this.rules, this.shoe, playing.map((p) => ({ id: p.id, chips: p.chips })), (event) =>
-      this.emit({ type: 'engine', event }),
+      this.onEngine(event),
     );
     this.round = round;
     this.emit({ type: 'roundStart', handNumber: this.handNumber, seatIds: playing.map((p) => p.id) });
     const blunders: string[] = [];
 
     for (let pending = round.pending(); pending; pending = round.pending()) {
+      if (this.stopped) return null;
       const p = this.player(pending.seatId);
       const seat = round.seat(p.id);
       const started = Date.now();
@@ -218,6 +236,9 @@ export class Table {
       await this.pace(started);
     }
 
+    await this.playDealer();
+    if (this.stopped) return null;
+
     // Settlement
     const results = round.results();
     const summaries: RoundSummary[] = results.map((r) => {
@@ -233,7 +254,7 @@ export class Table {
     // Who's leaving (decided now so the dealer can mention it).
     const broke = summaries.filter((s) => maxBetFor(s.chips, this.rules) === 0).map((s) => this.player(s.seatId));
 
-    await this.reactions(round, summaries, blunders, broke);
+    if (!this.stopped) await this.reactions(round, summaries, blunders, broke);
 
     for (const p of broke) {
       p.seated = false;
@@ -241,6 +262,75 @@ export class Table {
     }
     if (this.shoe.reshuffleIfNeeded()) this.emit({ type: 'shuffle' });
     return summaries;
+  }
+
+  /** Stop for good (the game was abandoned): the current round ends at the next decision. */
+  stop(): void {
+    this.stopped = true;
+    this.stopChatter();
+  }
+
+  /**
+   * The round as the table sees it right now. While the dealer's turn is being played
+   * out, cards not yet drawn and results not yet settled stay hidden.
+   */
+  view(): ReturnType<Round['view']> | undefined {
+    const round = this.round;
+    const v = round?.view();
+    const show = this.dealerShow;
+    if (!round || !v || !show) return v;
+    const cards = v.dealer.cards.slice(0, show.cards).map((c, i) => (i === 1 && !show.hole ? null : c));
+    const shown = cards.filter((c): c is Card => c !== null);
+    return {
+      ...v,
+      dealer: { ...v.dealer, cards, total: show.hole ? handValueOf(shown) : null },
+      seats: show.settled
+        ? v.seats
+        : v.seats.map((s) => {
+            const seat = round.seat(s.id);
+            const paid = seat.hands.reduce((a, h) => a + (h.payout ?? 0), 0) + seat.insurancePayout;
+            return { ...s, chips: s.chips - paid, hands: s.hands.map((h) => ({ ...h, result: null })) };
+          }),
+    };
+  }
+
+  private onEngine(event: RoundEvent): void {
+    if (this.held) {
+      this.held.push(event);
+      return;
+    }
+    // The hole card flips when the dealer's turn starts (or at a peeked blackjack):
+    // from here on the engine finishes the round in one go, so hold it back and replay it.
+    if (event.type === 'reveal' && (this.opts.dealerStepMs ?? 0) > 0) {
+      this.held = [event];
+      this.dealerShow = { cards: 2, hole: false, settled: false };
+      return;
+    }
+    this.emit({ type: 'engine', event });
+  }
+
+  /** Replay the held dealer turn one step at a time. */
+  private async playDealer(): Promise<void> {
+    const held = this.held;
+    const show = this.dealerShow;
+    this.held = null;
+    if (!held || !show) return;
+    const step = this.opts.dealerStepMs ?? 0;
+    const wait = (ms: number) => (this.stopped ? Promise.resolve() : new Promise((r) => setTimeout(r, ms)));
+    for (const event of held) {
+      if (event.type === 'reveal') {
+        await wait(step);
+        show.hole = true;
+      } else if (event.type === 'dealerCard') {
+        await wait(step);
+        show.cards++;
+      } else if (event.type === 'dealerDone') {
+        await wait(step);
+        show.settled = true;
+      }
+      this.emit({ type: 'engine', event });
+    }
+    this.dealerShow = null;
   }
 
   // -------------------------------------------------------------------------
@@ -267,7 +357,7 @@ export class Table {
       const p = this.player(s.seatId);
       if (!p.agent || this.rng() >= p.chattiness) continue;
       calls.push(
-        p.agent.react(this.snapshot(round, p.id), roundText, s.net).then((d) => {
+        this.typingWhile(p.name, p.agent.react(this.snapshot(round, p.id), roundText, s.net)).then((d) => {
           this.report(p, 'reaction', d, []);
         }),
       );
@@ -276,7 +366,7 @@ export class Table {
     if (dealerTalks) {
       const text = notable.length ? `${roundText} Notable: ${notable.join('; ')}.` : roundText;
       calls.push(
-        this.dealer.react(this.snapshot(round, null), text, 0).then((d) => {
+        this.typingWhile(this.dealer.name, this.dealer.react(this.snapshot(round, null), text, 0)).then((d) => {
           if (d.say) this.say({ speaker: this.dealer.name, text: d.say, kind: 'dealer' });
         }),
       );
@@ -344,6 +434,25 @@ export class Table {
     this.chatQueue = [];
   }
 
+  /** Names of everyone composing a line right now. */
+  get typing(): string[] {
+    return [...this.typingCalls.keys()];
+  }
+
+  /** Mark `name` as typing until `call` settles. */
+  private async typingWhile<T>(name: string, call: Promise<T>): Promise<T> {
+    this.typingCalls.set(name, (this.typingCalls.get(name) ?? 0) + 1);
+    this.emit({ type: 'typing', names: this.typing });
+    try {
+      return await call;
+    } finally {
+      const n = (this.typingCalls.get(name) ?? 1) - 1;
+      if (n > 0) this.typingCalls.set(name, n);
+      else this.typingCalls.delete(name);
+      this.emit({ type: 'typing', names: this.typing });
+    }
+  }
+
   /** True while a chat call is in flight or queued. */
   get chatting(): boolean {
     return this.chatBusy || this.chatQueue.length > 0;
@@ -408,6 +517,7 @@ export class Table {
   }
 
   private queueChat(job: ChatJob): void {
+    if (this.stopped) return;
     if (job.priority) {
       if (this.chatQueue.filter((j) => j.priority).length >= 3) return;
       // Answers to the human jump ahead of model-to-model chatter.
@@ -431,7 +541,10 @@ export class Table {
         this.chatCalls.push(Date.now());
         const s = this.chatSettings;
         const wildcard = s.unhinged > 0 && this.chatRng() < s.unhinged ? WILDCARDS[Math.floor(this.chatRng() * WILDCARDS.length)] : undefined;
-        const d = await talker.agent.chat(this.snapshot(this.round, talker.seatId), job.mode, { wildcard, temperature: s.temperature });
+        const d = await this.typingWhile(
+          talker.name,
+          talker.agent.chat(this.snapshot(this.round, talker.seatId), job.mode, { wildcard, temperature: s.temperature }),
+        );
         if (d.say) this.say({ speaker: talker.name, text: d.say, kind: talker.seatId ? 'player' : 'dealer' }, talker.seatId ?? undefined, job.depth);
       }
     } finally {
@@ -457,7 +570,7 @@ export class Table {
 
   /** What `selfId` can see right now (null = the dealer's view: same public info). */
   snapshot(round: Round | null, selfId: string | null): TableSnapshot {
-    const view = round?.view();
+    const view = round && round === this.round ? this.view() : round?.view();
     const inRound = new Set(view?.seats.map((s) => s.id) ?? []);
     return {
       rules: this.rules,
@@ -494,6 +607,10 @@ export class Table {
 
 function mentions(text: string, name: string): boolean {
   return new RegExp(`(^|[^\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^\\p{L}]|$)`, 'iu').test(text);
+}
+
+function handValueOf(cards: Card[]): number {
+  return handValue(cards).total;
 }
 
 function humanDecision<V>(value: V): Decision<V> {

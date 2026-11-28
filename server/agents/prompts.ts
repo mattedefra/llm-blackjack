@@ -58,12 +58,42 @@ const TALK_RULES = [
   'When someone speaks to you directly by name, you answer them (in character, one short line).',
 ];
 
-export function playerSystemPrompt(name: string, persona: string, chattiness = 0.5): string {
+/**
+ * How a seat bets and plays. Concrete rules work far better than vibes with small
+ * models, so write them like "Always double on 11", not "plays boldly".
+ */
+export interface PlayStyle {
+  /** Betting rules, shown in the system prompt and repeated on every bet. */
+  bet?: string[];
+  /** Playing rules (hit/stand/double/split/insurance), repeated on every play and insurance decision. */
+  play?: string[];
+  /** Mock bot that stands in for this seat with LLM_BACKEND=mock (e.g. "counter"). */
+  mock?: string;
+}
+
+function styleBlock(style: PlayStyle | undefined): string[] {
+  const bet = style?.bet ?? [];
+  const play = style?.play ?? [];
+  if (!bet.length && !play.length) return [];
+  return [
+    'How you play. This is who you are at the table: stick to it, even when the book says otherwise.',
+    ...bet.map((r) => `- Betting: ${r}`),
+    ...play.map((r) => `- Playing: ${r}`),
+  ];
+}
+
+/** One-line reminder of the rules that apply to this decision, or nothing. */
+function styleReminder(label: string, rules: string[] | undefined): string[] {
+  return rules?.length ? [`${label}: ${rules.join(' ')}`] : [];
+}
+
+export function playerSystemPrompt(name: string, persona: string, chattiness = 0.5, style?: PlayStyle): string {
   return [
     `You are ${name}, a player at a casino blackjack table.`,
     persona.trim(),
     'You play to win money, in character. You may speak to the table, but only when you',
     'actually want to — silence is fine (use null).',
+    ...styleBlock(style),
     talkGuideline(chattiness),
     ...TALK_RULES,
     'Always answer with JSON matching the schema you are given.',
@@ -167,7 +197,7 @@ export function describeTable(s: TableSnapshot): string {
 // ---------------------------------------------------------------------------
 // Per-decision user prompts
 
-export function betPrompt(s: TableSnapshot, chips: number, maxBet: number): string {
+export function betPrompt(s: TableSnapshot, chips: number, maxBet: number, style?: PlayStyle): string {
   const r = s.rules;
   return [
     describeTable(s),
@@ -176,20 +206,28 @@ export function betPrompt(s: TableSnapshot, chips: number, maxBet: number): stri
     // you can bet" anchored every model to max bets.
     `Betting time. You have ${money(chips)} (everyone bought in for ${money(r.buyIn)}). Table limits ${money(r.minBet)}–${money(r.maxBet)}, in ${money(r.betIncrement)} steps${maxBet < r.maxBet ? `; with your chips you can bet at most ${money(maxBet)}` : ''}.`,
     `Blackjack pays ${r.blackjackPayout === 1.5 ? '3:2' : r.blackjackPayout === 1.2 ? '6:5' : `${r.blackjackPayout}:1`}. Dealer ${r.dealerHitsSoft17 ? 'hits' : 'stands on'} soft 17.`,
+    ...styleReminder('How you bet', style?.bet),
     'Answer {"bet": <amount>, "say": <short line or null>}.',
   ].join('\n');
 }
 
-export function insurancePrompt(s: TableSnapshot, cost: number): string {
+export function insurancePrompt(s: TableSnapshot, cost: number, style?: PlayStyle): string {
   return [
     describeTable(s),
     '',
     `The dealer shows an Ace. Insurance costs ${money(cost)} (half your bet) and pays 2:1 if the dealer has blackjack.`,
+    ...styleReminder('How you play', style?.play),
     'Answer {"insurance": true or false, "say": <short line or null>}.',
   ].join('\n');
 }
 
-export function playPrompt(s: TableSnapshot, handIndex: number, handCount: number, legal: readonly Action[]): string {
+export function playPrompt(
+  s: TableSnapshot,
+  handIndex: number,
+  handCount: number,
+  legal: readonly Action[],
+  style?: PlayStyle,
+): string {
   const me = s.seats.find((x) => x.isSelf)!;
   const hand = me.hands[handIndex]!;
   const which = handCount > 1 ? ` — hand ${handIndex + 1} of ${handCount} (split)` : '';
@@ -198,6 +236,7 @@ export function playPrompt(s: TableSnapshot, handIndex: number, handCount: numbe
     '',
     `Your turn${which}: ${handText(hand)}, bet ${money(hand.bet)}.`,
     `Legal actions: ${legal.join(', ')}.`,
+    ...styleReminder('How you play', style?.play),
     'Answer {"action": <one of the legal actions>, "say": <short line or null>}.',
   ].join('\n');
 }

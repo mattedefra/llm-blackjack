@@ -14,11 +14,27 @@ const seats: SeatsConfig = {
   ],
 };
 
-function newSession() {
+function newSession(dealerStepMs = 0, provider = new MockProvider({ seed: 3 })) {
   return new GameSession(
-    { rules: DEFAULT_RULES, seats, provider: new MockProvider({ seed: 3 }), seed: 9, actionDelayMs: 0 },
+    { rules: DEFAULT_RULES, seats, provider, seed: 9, actionDelayMs: 0, dealerStepMs },
     { name: 'mock', ok: true },
   );
+}
+
+/** Answer every prompt like a browser would; cash out after `rounds` hands. */
+function autoplay(session: GameSession, rounds: number, onState?: (s: GameState) => void) {
+  let hands = 0;
+  session.subscribe((msg) => {
+    if (msg.type !== 'state') return;
+    onState?.(msg.state);
+    const p = msg.state.prompt;
+    if (!p) return;
+    queueMicrotask(() => {
+      if (p.type === 'bet') session.handle(hands++ >= rounds ? { type: 'cashout' } : { type: 'deal', bet: 25 });
+      else if (p.type === 'insurance') session.handle({ type: 'insurance', take: false });
+      else if (p.type === 'play') session.handle({ type: 'action', action: 'stand' });
+    });
+  });
 }
 
 describe('game session (browser protocol)', () => {
@@ -74,5 +90,47 @@ describe('game session (browser protocol)', () => {
     });
     await session.run();
     expect(session.status).toBe('ended');
+  });
+
+  it("plays the dealer's turn out one step at a time", async () => {
+    const session = newSession(5);
+    let maxJump = 0;
+    let prevCards = 0;
+    let sawHiddenResults = false;
+    autoplay(session, 6, (s) => {
+      const n = s.dealer.cards.length;
+      if (s.status === 'playing' && n > prevCards && prevCards >= 2) maxJump = Math.max(maxJump, n - prevCards);
+      prevCards = n;
+      // Hole card face up but the dealer not done yet: nobody's result is on show.
+      if (s.dealer.total !== null && s.seats.some((x) => x.inRound && x.hands.some((h) => h.result === null))) {
+        sawHiddenResults = true;
+        expect(s.seats.every((x) => x.hands.every((h) => h.result === null))).toBe(true);
+      }
+    });
+    await session.run();
+    expect(maxJump).toBe(1); // never two dealer cards at once
+    expect(sawHiddenResults).toBe(true);
+  });
+
+  it('stop() ends an abandoned game: no more model calls', async () => {
+    const provider = new MockProvider({ seed: 3 });
+    let calls = 0;
+    const decide = provider.decide.bind(provider);
+    provider.decide = ((req: Parameters<typeof decide>[0]) => {
+      calls++;
+      return decide(req);
+    }) as typeof provider.decide;
+    const session = newSession(0, provider);
+    session.subscribe((msg) => {
+      if (msg.type !== 'state') return;
+      const p = msg.state.prompt;
+      if (p?.type === 'bet') queueMicrotask(() => session.handle({ type: 'deal', bet: 25 }));
+      // Walk away in the middle of the hand, like clicking New Game.
+      if (p?.type === 'play' || p?.type === 'insurance') queueMicrotask(() => session.stop());
+    });
+    await session.run(); // returns instead of waiting on the human forever
+    const after = calls;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(calls).toBe(after);
   });
 });

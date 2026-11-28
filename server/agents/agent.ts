@@ -6,6 +6,7 @@ import type { Card } from '../engine/cards';
 import { type Action, validateBet } from '../engine/rules';
 import {
   type ChatMode,
+  type PlayStyle,
   type TableSnapshot,
   betPrompt,
   chatPrompt,
@@ -32,6 +33,8 @@ export interface AgentConfig {
   /** Ask thinking models to think (slow). Undefined = Ollama's default for the model. */
   think?: boolean;
   temperature?: number;
+  /** How this seat bets and plays (players only). */
+  style?: PlayStyle;
 }
 
 export type DecisionKind = 'bet' | 'insurance' | 'play' | 'reaction';
@@ -75,7 +78,7 @@ export class Agent {
     this.system =
       config.role === 'dealer'
         ? dealerSystemPrompt(config.name, config.persona, config.chattiness)
-        : playerSystemPrompt(config.name, config.persona, config.chattiness);
+        : playerSystemPrompt(config.name, config.persona, config.chattiness, config.style);
   }
 
   get name(): string {
@@ -86,7 +89,7 @@ export class Agent {
     const r = snap.rules;
     return this.ask<{ bet?: unknown; say?: unknown }, number>({
       kind: 'bet',
-      user: betPrompt(snap, chips, maxBet),
+      user: betPrompt(snap, chips, maxBet, this.config.style),
       schema: betSchema(r.minBet, maxBet, r.betIncrement),
       context: { kind: 'bet', chips, minBet: r.minBet, maxBet, increment: r.betIncrement },
       fallback: r.minBet,
@@ -102,7 +105,7 @@ export class Agent {
   insurance(snap: TableSnapshot, cost: number, chips: number, cards: Card[]): Promise<Decision<boolean>> {
     return this.ask<{ insurance?: unknown; say?: unknown }, boolean>({
       kind: 'insurance',
-      user: insurancePrompt(snap, cost),
+      user: insurancePrompt(snap, cost, this.config.style),
       schema: insuranceSchema(),
       context: { kind: 'insurance', cost, chips, cards },
       fallback: false,
@@ -123,7 +126,7 @@ export class Agent {
   ): Promise<Decision<Action>> {
     return this.ask<{ action?: unknown; say?: unknown }, Action>({
       kind: 'play',
-      user: playPrompt(snap, handIndex, handCount, legal),
+      user: playPrompt(snap, handIndex, handCount, legal, this.config.style),
       schema: playSchema(legal),
       context: { kind: 'play', cards, dealerUp, legal },
       fallback: 'stand',

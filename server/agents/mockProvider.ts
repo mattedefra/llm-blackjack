@@ -1,6 +1,7 @@
 // A fake LLMProvider that plays with the mock bots and canned chat lines.
 // The model name picks the behaviour:
 //   mock:basic, mock:random, mock:never-bust, mock:mimic-dealer — strategy bots
+//   mock:vibes, mock:superstitious, mock:counter — persona bots (see a seat's style.mock)
 //   mock:flaky   — answers illegally on the first try, correctly on the retry
 //   mock:broken  — always answers garbage (exercises the fallback)
 //   mock:slow    — never answers in time (exercises the timeout)
@@ -52,7 +53,7 @@ export class MockProvider implements LLMProvider {
 
     const ctx = req.context;
     if (!ctx) throw new Error('MockProvider needs a decision context');
-    const bot = this.botFor(kind === 'flaky' ? 'basic' : kind);
+    const bot = this.botFor(kind === 'flaky' ? 'basic' : kind, req.system);
     let answer: Record<string, unknown>;
 
     switch (ctx.kind) {
@@ -99,13 +100,15 @@ export class MockProvider implements LLMProvider {
     return { raw, parsed, ms: Math.round(performance.now() - started) };
   }
 
-  private botFor(kind: string): Bot {
-    let bot = this.bots.get(kind);
+  /** One bot per model and seat (the system prompt names the seat): persona bots keep state. */
+  private botFor(kind: string, seat: string): Bot {
+    const key = `${kind}\n${seat}`;
+    let bot = this.bots.get(key);
     if (!bot) {
       const factory = BOT_FACTORIES[kind];
       if (!factory) throw new Error(`Unknown mock model "mock:${kind}"`);
       bot = factory(this.rng);
-      this.bots.set(kind, bot);
+      this.bots.set(key, bot);
     }
     return bot;
   }

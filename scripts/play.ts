@@ -1,7 +1,7 @@
 // Play rounds in the terminal with local models (no human seat yet).
 //
-//   npm run play                       one round with the models in config/seats.json
-//                                      (start the model server first: npm run llm)
+//   npm run play                       one round on whatever local model server is running
+//                                      (Ollama, LM Studio, npm run llm, ...)
 //   npm run play -- --rounds 5         five rounds
 //   npm run play -- --backend ollama   use Ollama (or: openai with LLM_URL set, e.g. LM Studio)
 //   npm run play -- --mock             offline: mock bots instead of real models
@@ -16,15 +16,16 @@ import type { RoundEvent } from '../server/engine/round';
 import { DEFAULT_RULES } from '../server/engine/rules';
 import { jsonlDebugSink } from '../server/agents/debugLog';
 import type { LLMProvider } from '../server/agents/provider';
-import { BACKENDS, type Backend, backendHint, createProvider, defaultBackend } from '../server/agents/providers';
-import { DATA_DIR, configuredModels, loadSeatsConfig } from '../server/config';
+import { BACKENDS, type Backend, backendHint, createProvider, resolveProvider } from '../server/agents/providers';
+import { DATA_DIR, configuredModels, loadSeatsConfig, useMockModels } from '../server/config';
+import { fillMissingModels } from '../server/seating';
 import { Table, type TableEvent } from '../server/table';
 
 const { values } = parseArgs({
   options: {
     rounds: { type: 'string', default: '1' },
     mock: { type: 'boolean', default: false },
-    backend: { type: 'string', default: defaultBackend() },
+    backend: { type: 'string' },
     seed: { type: 'string' },
     delay: { type: 'string', default: '0' },
     timeout: { type: 'string', default: '30000' },
@@ -52,10 +53,12 @@ const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 // ---------------------------------------------------------------------------
 
 async function main() {
-  const seatsConfig = loadSeatsConfig(values.seats);
+  let seatsConfig = loadSeatsConfig(values.seats);
   let provider: LLMProvider;
 
-  const backend = (values.mock ? 'mock' : values.backend) as Backend;
+  const resolved = values.mock || values.backend ? null : await resolveProvider();
+  if (resolved?.fallback) console.error(yellow('No local model server found, so mock bots are playing.'));
+  const backend = (values.mock ? 'mock' : values.backend ?? resolved!.backend) as Backend;
   if (!BACKENDS.includes(backend)) {
     console.error(red(`Unknown backend "${backend}". Use one of: ${BACKENDS.join(', ')}`));
     process.exit(1);
@@ -63,12 +66,9 @@ async function main() {
 
   if (backend === 'mock') {
     provider = createProvider('mock', { seed: Number(values.seed ?? 1) });
-    const kinds = ['basic', 'random', 'never-bust', 'mimic-dealer'];
-    let i = 0;
-    seatsConfig.dealer.model = 'mock:basic';
-    for (const s of seatsConfig.seats) if (!s.human) s.model = `mock:${kinds[i++ % kinds.length]}`;
+    seatsConfig = useMockModels(seatsConfig);
   } else {
-    provider = createProvider(backend);
+    provider = resolved?.provider ?? createProvider(backend);
     let installed: string[];
     try {
       installed = await provider.listModels();
@@ -77,6 +77,7 @@ async function main() {
       console.error(`${backendHint(backend)} Or run offline with \`npm run play -- --mock\`.`);
       process.exit(1);
     }
+    if (!process.env.LLM_MODEL) seatsConfig = fillMissingModels(seatsConfig, installed).cfg;
     const missing = configuredModels(seatsConfig).filter((m) => !installed.includes(m) && !installed.includes(`${m}:latest`));
     if (missing.length) {
       console.error(red(`The ${provider.name} server doesn't have these models from the seats config: ${missing.join(', ')}`));

@@ -3,6 +3,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { BOT_FACTORIES } from './agents/mock';
+import type { PlayStyle } from './agents/prompts';
+
+export type { PlayStyle };
 
 export const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const CONFIG_DIR = join(PROJECT_ROOT, 'config');
@@ -19,6 +23,8 @@ export interface ModelSeatConfig {
   chattiness: number;
   think?: boolean;
   temperature?: number;
+  /** How this seat bets and plays, as concrete rules. See PlayStyle. */
+  style?: PlayStyle;
 }
 
 export interface HumanSeatConfig {
@@ -96,6 +102,7 @@ export function validateSeatsConfig(cfg: SeatsConfig): SeatsConfig {
     if (typeof s.chattiness !== 'number' || s.chattiness < 0 || s.chattiness > 1) {
       problems.push(`seat ${s.seat} chattiness must be between 0 and 1`);
     }
+    if (s.style !== undefined) problems.push(...styleProblems(s.style, `seat ${s.seat}`));
   }
   if (humans > 1) problems.push('only one human seat is supported');
   if (problems.length) throw new Error(`Invalid seats config:\n  - ${problems.join('\n  - ')}`);
@@ -111,6 +118,41 @@ export function validateSeatsConfig(cfg: SeatsConfig): SeatsConfig {
     ...cfg,
     dealer: withDefaults(cfg.dealer),
     seats: [...cfg.seats].sort((a, b) => a.seat - b.seat).map((s) => (s.human ? s : withDefaults(s))),
+  };
+}
+
+function styleProblems(style: unknown, where: string): string[] {
+  if (typeof style !== 'object' || style === null || Array.isArray(style)) return [`${where} style must be an object`];
+  const out: string[] = [];
+  const st = style as Record<string, unknown>;
+  for (const key of Object.keys(st)) {
+    if (!['bet', 'play', 'mock'].includes(key)) out.push(`${where} style has an unknown key "${key}" (use bet, play, mock)`);
+  }
+  for (const key of ['bet', 'play'] as const) {
+    const rules = st[key];
+    if (rules === undefined) continue;
+    if (!Array.isArray(rules) || rules.some((r) => typeof r !== 'string' || !r.trim())) {
+      out.push(`${where} style.${key} must be a list of non-empty strings`);
+    }
+  }
+  if (st.mock !== undefined && (typeof st.mock !== 'string' || !(st.mock in BOT_FACTORIES))) {
+    out.push(`${where} style.mock must be one of: ${Object.keys(BOT_FACTORIES).join(', ')}`);
+  }
+  return out;
+}
+
+/** Mock bots handed out round-robin to seats whose style names none. */
+const DEFAULT_MOCK_KINDS = ['basic', 'random', 'never-bust', 'mimic-dealer'];
+
+/** Seat mock bots for LLM_BACKEND=mock: each seat's style.mock, else round-robin. */
+export function useMockModels(cfg: SeatsConfig): SeatsConfig {
+  let i = 0;
+  return {
+    ...cfg,
+    dealer: { ...cfg.dealer, model: 'mock:basic' },
+    seats: cfg.seats.map((s) =>
+      s.human ? s : { ...s, model: `mock:${s.style?.mock ?? DEFAULT_MOCK_KINDS[i++ % DEFAULT_MOCK_KINDS.length]}` },
+    ),
   };
 }
 

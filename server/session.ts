@@ -27,6 +27,8 @@ export interface SessionOptions {
   timeoutMs?: number;
   /** Minimum time between actions so people can follow the game. */
   actionDelayMs?: number;
+  /** Pause before each step of the dealer's turn. */
+  dealerStepMs?: number;
   debug?: DebugSink;
 }
 
@@ -49,6 +51,7 @@ export class GameSession {
   private waitAction: ((v: Action) => void) | null = null;
   private backend: GameState['backend'];
   private readonly humanId: string | null;
+  private stopped = false;
 
   constructor(private readonly opts: SessionOptions, backend: GameState['backend']) {
     this.backend = backend;
@@ -74,7 +77,8 @@ export class GameSession {
       provider: opts.provider,
       seed: opts.seed,
       timeoutMs: opts.timeoutMs,
-      minActionDelayMs: opts.actionDelayMs ?? 700,
+      minActionDelayMs: opts.actionDelayMs ?? 1000,
+      dealerStepMs: opts.dealerStepMs ?? 900,
       human,
       debug: opts.debug,
       chat: opts.seats.chat,
@@ -93,6 +97,7 @@ export class GameSession {
   async run(): Promise<void> {
     this.table.startChatter();
     for (;;) {
+      if (this.stopped) return;
       const human = this.humanId ? this.table.player(this.humanId) : null;
       if (!human || !human.seated || maxBetFor(human.chips, this.opts.rules) === 0) return this.end('broke');
 
@@ -157,6 +162,23 @@ export class GameSession {
       default:
         return null;
     }
+  }
+
+  /**
+   * Abandon the game (New Game, or a fresh start): no more model calls, chat or rounds.
+   * Whatever was waiting on the human is released so run() can return.
+   */
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    this.table.stop();
+    this.listeners.clear();
+    const { waitDeal, waitInsurance, waitAction } = this;
+    this.waitDeal = null;
+    this.resolve(null, null);
+    waitDeal?.('cashout');
+    waitInsurance?.(false);
+    waitAction?.('stand');
   }
 
   /** Clear the prompt, then hand the answer to whoever is waiting for it. */
@@ -232,7 +254,7 @@ export class GameSession {
   state(): GameState {
     const t = this.table;
     const round = t.round;
-    const view = round?.view();
+    const view = t.view();
     const pending = round?.pending();
     const cfg = this.opts.seats;
     const seatCfg = new Map(cfg.seats.map((s) => [`seat${s.seat}`, s]));
@@ -287,6 +309,7 @@ export class GameSession {
       humanSeatId: this.humanId,
       prompt: this.prompt,
       chat: this.chat.slice(-60),
+      typing: t.typing,
       rules: {
         minBet: r.minBet,
         maxBet: r.maxBet,

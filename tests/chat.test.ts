@@ -5,6 +5,7 @@ import type { DecideRequest } from '../server/agents/provider';
 import type { SeatsConfig } from '../server/config';
 import { Table, type ChatSettings } from '../server/table';
 import type { ChatLine } from '../server/agents/prompts';
+import { typingText } from '../web/src/typing';
 
 const seats: SeatsConfig = {
   dealer: { name: 'Marco', model: 'mock:basic', persona: 'Dealer.', chattiness: 0.3 },
@@ -64,5 +65,40 @@ describe('live table chat', () => {
     expect(calls[0]!.user).toMatch(/off the rails/);
     expect(calls[0]!.temperature).toBe(1);
     expect(lines.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows who is typing while a reply is being written, then clears it', async () => {
+    const { table } = setup(false);
+    const typing: string[][] = [];
+    table.on((e) => e.type === 'typing' && typing.push(e.names));
+    table.humanSay('Tiff, Marco, what is going on?');
+    await settle(table);
+    expect(typing).toEqual([['Tiff'], [], ['Marco'], []]);
+    expect(table.typing).toEqual([]);
+  });
+
+  it('lists everyone typing at once during round reactions', async () => {
+    const chatty: SeatsConfig = {
+      dealer: { ...seats.dealer, chattiness: 1 },
+      seats: seats.seats.map((s) => (s.human ? s : { ...s, chattiness: 1 })),
+    };
+    const provider = new MockProvider({ seed: 1, latencyMs: 5 });
+    const table = new Table({ rules: DEFAULT_RULES, seats: chatty, provider, seed: 4, human, chat: false });
+    let most: string[] = [];
+    table.on((e) => {
+      if (e.type === 'typing' && e.names.length > most.length) most = e.names;
+    });
+    await table.playRound();
+    expect([...most].sort()).toEqual(['Marco', 'Tiff', 'Vince']);
+    expect(table.typing).toEqual([]);
+  });
+});
+
+describe('typing label', () => {
+  it('reads naturally for one, two and more names', () => {
+    expect(typingText([])).toBeNull();
+    expect(typingText(['Vince'])).toBe('Vince is typing');
+    expect(typingText(['Vince', 'Tiff'])).toBe('Vince and Tiff are typing');
+    expect(typingText(['Vince', 'Tiff', 'Marco'])).toBe('Vince, Tiff and Marco are typing');
   });
 });
